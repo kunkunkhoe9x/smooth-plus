@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::fmt;
 
 /// Where releases come from when no server of one's own is set.
-pub const REPO: &str = "Z-n1ght/smooth-plus";
+pub const REPO: &str = "kunkunkhoe9x/smooth-plus";
 /// A server of your own answering with the manifest `{"version":"1.0.1","url":"https://.../smooth.exe","sha256":"<64 hex>","size":123456,"notes":"...","page":"https://..."}`
 /// (both this address and `url` must be https). Empty: GitHub releases of `REPO` are used. `SMOOTH_UPDATE_URL` overrides it.
 pub const MANIFEST_URL: &str = "";
@@ -188,12 +188,12 @@ mod tests {
 
     fn answer(change: impl Fn(&mut Value)) -> Option<Release> {
         let mut v = serde_json::json!({
-            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/Z-n1ght/smooth-plus/releases/tag/v0.3.0",
+            "tag_name": "v0.3.0", "draft": false, "prerelease": false, "html_url": "https://github.com/kunkunkhoe9x/smooth-plus/releases/tag/v0.3.0",
             "body": "## New\r\n\r\n- **Updates** from the [program](https://x.y/z) itself,\r\n  with `notes`\r\n* Second\r\n\r\nThanks!\r\n",
             "assets": [{
                 "name": "smooth.exe", "size": 3000000, "digest": "sha256:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD",
-                "url": "https://api.github.com/repos/Z-n1ght/smooth-plus/releases/assets/1",
-                "browser_download_url": "https://github.com/Z-n1ght/smooth-plus/releases/download/v0.3.0/smooth.exe",
+                "url": "https://api.github.com/repos/kunkunkhoe9x/smooth-plus/releases/assets/1",
+                "browser_download_url": "https://github.com/kunkunkhoe9x/smooth-plus/releases/download/v0.3.0/smooth.exe",
             }],
         });
         change(&mut v);
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(answer(|v| v["assets"][0]["digest"] = "sha256:12".into()), None);
         assert_eq!(answer(|v| v["assets"][0]["size"] = (1u64 << 40).into()), None);
         assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/fursonek/smooth-shell/releases/download/v0.3.0/smooth.exe".into()), None);
-        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/fursonek/smooth/releases/download/v0.3.0/smooth.exe".into()), None);
+        assert_eq!(answer(|v| v["assets"][0]["browser_download_url"] = "http://github.com/kunkunkhoe9x/smooth-plus/releases/download/v0.3.0/smooth.exe".into()), None);
         assert_eq!(read(r#"{"message": "Not Found"}"#), None);
     }
     #[test]
