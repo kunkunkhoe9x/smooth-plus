@@ -19,6 +19,7 @@ use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::Shell::PropertiesSystem::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -206,24 +207,85 @@ pub fn pid(h: HWND) -> u32 {
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }
-pub fn activate(h: isize) {
+fn popup_target(w: HWND) -> HWND {
     unsafe {
-        let w = hwnd(h);
-        // Windows refuses this for programs that run as administrator, but lets us switch to them,
-        // which brings them back as well.
-        if IsIconic(w).as_bool() && !ShowWindowAsync(w, SW_RESTORE).as_bool() {
-            crate::util::earn_foreground();
-            SwitchToThisWindow(w, true);
+        let p = GetLastActivePopup(w);
+        if !p.is_invalid() && p != w && IsWindowVisible(p).as_bool() && IsWindowEnabled(p).as_bool() {
+            p
+        } else {
+            w
         }
     }
-    front(h);
+}
+fn is_foreground(target: HWND) -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        !fg.is_invalid() && (fg == target || GetAncestor(fg, GA_ROOTOWNER) == GetAncestor(target, GA_ROOTOWNER))
+    }
+}
+fn bring_forward(target: HWND) {
+    crate::util::earn_foreground();
+    unsafe {
+        let mut target_pid = 0u32;
+        let target_tid = GetWindowThreadProcessId(target, Some(&mut target_pid));
+        if target_pid != 0 {
+            let _ = AllowSetForegroundWindow(target_pid);
+        }
+        if SetForegroundWindow(target).as_bool() && is_foreground(target) && !IsIconic(target).as_bool() {
+            return;
+        }
+        let fg = GetForegroundWindow();
+        if (fg.is_invalid() || !IsHungAppWindow(fg).as_bool()) && !IsHungAppWindow(target).as_bool() {
+            let me = GetCurrentThreadId();
+            let fg_tid = if fg.is_invalid() { 0 } else { GetWindowThreadProcessId(fg, None) };
+            let attached_fg = fg_tid != 0 && fg_tid != me && AttachThreadInput(me, fg_tid, true).as_bool();
+            let attached_target = target_tid != 0 && target_tid != me && target_tid != fg_tid && AttachThreadInput(me, target_tid, true).as_bool();
+            let _ = BringWindowToTop(target);
+            let _ = SetForegroundWindow(target);
+            if attached_target {
+                let _ = AttachThreadInput(me, target_tid, false);
+            }
+            if attached_fg {
+                let _ = AttachThreadInput(me, fg_tid, false);
+            }
+            if is_foreground(target) && !IsIconic(target).as_bool() {
+                return;
+            }
+        }
+        // Windows' own Alt+Tab activation path works for WinUI3 File Explorer,
+        // foreground locks, and elevated/minimized windows.
+        crate::util::earn_foreground();
+        SwitchToThisWindow(target, true);
+    }
+}
+pub fn activate(h: isize) {
+    let w = hwnd(h);
+    unsafe {
+        if !IsWindow(Some(w)).as_bool() {
+            return;
+        }
+        let target = popup_target(w);
+        // Windows refuses ShowWindowAsync for programs that run as administrator,
+        // so fall back to SwitchToThisWindow when restoring fails.
+        if IsIconic(w).as_bool() {
+            if !IsHungAppWindow(w).as_bool() {
+                let _ = ShowWindow(w, SW_RESTORE);
+            } else if !ShowWindowAsync(w, SW_RESTORE).as_bool() {
+                crate::util::earn_foreground();
+                SwitchToThisWindow(w, true);
+            }
+        }
+        bring_forward(target);
+    }
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
-    crate::util::earn_foreground();
+    let w = hwnd(h);
     unsafe {
-        // Bring its open dialog, if there is one.
-        let _ = SetForegroundWindow(GetLastActivePopup(hwnd(h)));
+        if !IsWindow(Some(w)).as_bool() {
+            return;
+        }
+        bring_forward(popup_target(w));
     }
 }
 

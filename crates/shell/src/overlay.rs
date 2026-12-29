@@ -67,8 +67,17 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         _ => None,
     }
 }
+/// The persistent settings window, independent of transient panels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsPanel {
+    pub page: Page,
+    pub monitor: isize,
+    /// Top-left position in interface units on `monitor`, or `None` for centered.
+    pub pos: Option<(f32, f32)>,
+}
+
 pub fn in_the_middle(w: &What) -> bool {
-    matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
+    matches!(w, What::Welcome(_) | What::Switcher)
 }
 
 /// How much of the bar a screen shows.
@@ -116,6 +125,8 @@ impl Side {
 #[derive(Default, Clone)]
 pub struct Shown {
     pub panel: Option<Panel>,
+    pub settings: Option<SettingsPanel>,
+    pub dragging_settings: bool,
     pub menu: Option<Panel>,
     pub tip: Option<Panel>,
     /// The colour preview outlives hover and the bar itself.
@@ -133,6 +144,7 @@ pub enum Slot {
     Menu,
     Sheet,
     Pop,
+    Settings,
     Bar(Island),
 }
 
@@ -162,6 +174,7 @@ pub struct Overlay {
     carriers: Vec<(Island, Carrier)>,
     pop: Option<Surface>,
     sheet: Option<Surface>,
+    settings: Option<Surface>,
     menu: Option<Surface>,
     tip: Option<Surface>,
     /// The picture under the pointer, and the outline and the shade of the place the window goes to.
@@ -229,6 +242,7 @@ impl Overlay {
             carriers: vec![],
             pop: None,
             sheet: None,
+            settings: None,
             menu: None,
             tip: None,
             cargo: None,
@@ -260,7 +274,7 @@ impl Overlay {
         }
         self.rail_at = None;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens, styles: &self.style };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.settings, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx)?;
         }
         self.target = None;
@@ -473,6 +487,43 @@ impl Overlay {
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
+        // Persistent Settings window: stays behind transient panels so Switcher, Pop, and Menu render above it.
+        let want_settings = shown.settings.clone().filter(|p| p.monitor == self.m.id);
+        match (self.settings.as_mut(), want_settings) {
+            (Some(s), Some(p)) => {
+                let what = What::Settings(p.page);
+                let sz = views::size(st, &sh, cx.ctx, &what);
+                let r = match p.pos {
+                    Some((x, y)) => layout::clamped(cx.ctx, x, y, sz),
+                    None => layout::middle(cx.ctx, sz),
+                };
+                let spring = if shown.dragging_settings { None } else { motion.follow().filter(|_| s.what == what).or(motion.panel()) };
+                s.update(&cx, &what, r, dirty, spring)?;
+            }
+            (None, Some(p)) => {
+                let what = What::Settings(p.page);
+                let sz = views::size(st, &sh, cx.ctx, &what);
+                let r = match p.pos {
+                    Some((x, y)) => layout::clamped(cx.ctx, x, y, sz),
+                    None => layout::middle(cx.ctx, sz),
+                };
+                let s = Surface::new(&cx, size, &what, r, (0.5, 0.5))?;
+                self.panels.Children()?.InsertAtBottom(&s.glass.root)?;
+                if shown.dragging_settings {
+                    s.glass.show()?;
+                } else {
+                    let time = if !motion.reduced && st.cfg.look.panel_ms > 0 { Duration::from_millis(st.cfg.look.panel_ms.into()) } else { motion.popover() };
+                    s.glass.pop_in((r.cx() * self.scale, r.cy() * self.scale), time)?;
+                }
+                self.settings = Some(s);
+            }
+            (Some(_), None) => {
+                let s = self.settings.take().unwrap();
+                s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                self.leaving.push((s, None));
+            }
+            (None, None) => {}
+        }
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
             match (slot.as_mut(), want) {
@@ -632,7 +683,7 @@ impl Overlay {
             let r = px(self.to_the_edge(st, r), k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
-        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
+        for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.settings, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, self.m.id, &s.what, s.rect.h) * k) as i32));
         }
@@ -659,7 +710,7 @@ impl Overlay {
                 out.push(Slot::Bar(*i));
             }
         }
-        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Menu, &mut self.menu)] {
+        for (slot, s) in [(Slot::Pop, &mut self.pop), (Slot::Sheet, &mut self.sheet), (Slot::Settings, &mut self.settings), (Slot::Menu, &mut self.menu)] {
             if let Some(s) = s {
                 if std::mem::take(&mut s.swapped) {
                     out.push(slot);
@@ -676,6 +727,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
+            Slot::Settings => self.settings.as_ref(),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
     }
@@ -686,6 +738,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
+            Slot::Settings => self.settings.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
         }?;
         Some(f(&cx, surface))
@@ -701,7 +754,7 @@ impl Overlay {
 
     /// What is at a point, from the top layer down.
     pub fn hit(&self, st: &State, x: f32, y: f32) -> Option<(Slot, Option<Place>)> {
-        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop];
+        let mut slots = vec![Slot::Menu, Slot::Sheet, Slot::Pop, Slot::Settings];
         // An open panel covers its neighbours.
         let (open, rest): (Vec<_>, Vec<_>) = self.bar.iter().filter(|b| self.side.shows(b.0)).partition(|b| !matches!(b.1.what, What::Island(_)));
         slots.extend(open.into_iter().chain(rest).map(|b| Slot::Bar(b.0)));
@@ -927,7 +980,7 @@ impl Overlay {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         };
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.settings, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

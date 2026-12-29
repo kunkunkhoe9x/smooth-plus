@@ -64,6 +64,11 @@ pub enum Grab {
     },
     /// A window hanging on the pointer by its picture.
     Window,
+    /// Moving the persistent Settings window by its chrome.
+    Settings {
+        win: isize,
+        offset: (f32, f32),
+    },
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -177,12 +182,12 @@ impl App {
                         self.grab = Grab::App { id: key, win: h, initial: self.st.order.clone(), from_menu: false };
                         self.drag_app(n, x);
                     }
-                    (Slot::Sheet, None) if far > APP_DRAG => {
+                    (Slot::Settings, None) if far > APP_DRAG => {
                         let place = *place;
-                        let Some(Act::Arrange(item)) = self.screens[n].spot(Slot::Sheet, place).map(|s| &s.0.act) else { return };
+                        let Some(Act::Arrange(item)) = self.screens[n].spot(Slot::Settings, place).map(|s| &s.0.act) else { return };
                         let item = *item;
                         self.hide_tip();
-                        self.feel(n, Slot::Sheet, place, None);
+                        self.feel(n, Slot::Settings, place, None);
                         self.grab = Grab::Row(item, h);
                         self.drag_row(n, item, x, y);
                     }
@@ -279,6 +284,26 @@ impl App {
                     self.dirty |= topic::VIEW;
                 }
             }
+            Grab::Settings { win, offset } => {
+                if *win != h {
+                    return;
+                }
+                let offset = *offset;
+                let target_mon = util::monitor_at(pos.0, pos.1);
+                let dst = self.screens.iter().position(|s| s.m.id == target_mon).unwrap_or(n);
+                let (lx, ly) = self.screens[dst].point(pos.0 - self.screens[dst].m.x, pos.1 - self.screens[dst].m.y);
+                let dst_id = self.screens[dst].m.id;
+                let dst_ctx = self.screens[dst].ctx;
+                if let Some(sp) = self.shown.settings.as_mut() {
+                    let sz = crate::views::size(&self.st, &self.gfx.shared, dst_ctx, &What::Settings(sp.page));
+                    let r = crate::layout::clamped(dst_ctx, lx - offset.0, ly - offset.1, sz);
+                    let moved_screen = sp.monitor != dst_id;
+                    sp.monitor = dst_id;
+                    sp.pos = Some((r.x, r.y));
+                    self.st.monitor = dst_id;
+                    self.dirty |= if moved_screen { topic::VIEW } else { topic::MOVE };
+                }
+            }
             Grab::Window | Grab::Desktop => {}
         }
     }
@@ -321,7 +346,7 @@ impl App {
     /// The full width of a row is a drop target, including its arrows and switch.
     /// Only scroll as far as the first or last movable row.
     fn row_at(&self, n: usize, x: f32, y: f32) -> Option<(Island, f32)> {
-        let s = self.screens[n].surface(Slot::Sheet)?;
+        let s = self.screens[n].surface(Slot::Settings)?;
         let (area, _) = s.page.out.body?;
         let (x, y) = (x - s.rect.x, y - s.rect.y);
         if s.what != What::Settings(Page::Bar) || !area.contains(x, y) {
@@ -363,7 +388,7 @@ impl App {
         let (x, y) = screen.point(self.last.0 - screen.m.x, self.last.1 - screen.m.y);
         let Some((_, by)) = self.row_at(n, x, y) else { return };
         if by != 0.0 {
-            let _ = self.screens[n].with(&self.st, self.motion, Slot::Sheet, |cx, s| s.page.scroll(cx, &s.what, by));
+            let _ = self.screens[n].with(&self.st, self.motion, Slot::Settings, |cx, s| s.page.scroll(cx, &s.what, by));
             self.drag_row(n, item, x, y);
         }
     }
@@ -546,7 +571,7 @@ impl App {
 
     fn press(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
-        if matches!(self.grab, Grab::Window | Grab::Island | Grab::Row(..)) {
+        if matches!(self.grab, Grab::Window | Grab::Island | Grab::Row(..) | Grab::Settings { .. }) {
             // Any other button means "never mind".
             win::capture(None);
             return self.let_go();
@@ -572,9 +597,26 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if slot == Slot::Settings && !self.run.hands_off {
+            let front = wins::foreground();
+            if front != h {
+                if !self.screens.iter().any(|s| s.input == front) {
+                    self.before = front;
+                }
+                win::focus(h);
+            }
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
-            // On an empty part of the bar the right button still means the bar's menu.
-            if self.is_island(n, slot) && button == Button::Right {
+            if slot == Slot::Settings && button == Button::Left {
+                self.set_field(None);
+                if let Some(s) = self.screens[n].surface(Slot::Settings) {
+                    let offset = (x - s.rect.x, y - s.rect.y);
+                    win::capture(Some(h));
+                    self.shown.dragging_settings = true;
+                    self.grab = Grab::Settings { win: h, offset };
+                }
+            } else if self.is_island(n, slot) && button == Button::Right {
+                // On an empty part of the bar the right button still means the bar's menu.
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
             } else {
                 self.set_field(self.home_field());
@@ -778,6 +820,9 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
+            Grab::Settings { .. } => {
+                self.shown.dragging_settings = false;
+            }
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -819,6 +864,9 @@ impl App {
             Grab::Window => {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
+            }
+            Grab::Settings { .. } => {
+                self.shown.dragging_settings = false;
             }
             Grab::Text(..) => {}
         }
@@ -1271,7 +1319,7 @@ impl App {
         if self.composing() {
             return;
         }
-        if k == VK_ESCAPE && (matches!(self.grab, Grab::App { .. } | Grab::Tray { .. } | Grab::Island | Grab::Row(..)) || self.pressed_tile().is_some()) {
+        if k == VK_ESCAPE && (matches!(self.grab, Grab::App { .. } | Grab::Tray { .. } | Grab::Island | Grab::Row(..) | Grab::Settings { .. }) || self.pressed_tile().is_some()) {
             win::capture(None);
             return self.let_go();
         }
@@ -1281,7 +1329,7 @@ impl App {
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         let bar = self.st.bar_search;
-        if self.shown.panel.is_none() && self.shown.menu.is_none() && !bar {
+        if self.shown.panel.is_none() && self.shown.menu.is_none() && self.shown.settings.is_none() && !bar {
             return;
         }
         let menu = self.shown.menu.is_some();
@@ -1297,7 +1345,7 @@ impl App {
                 return;
             }
             VK_ESCAPE if menu => return self.close_menu(),
-            VK_F if ctrl && matches!(self.panel(), Some(What::Settings(_))) => {
+            VK_F if ctrl && self.shown.panel.is_none() && self.settings_page().is_some() => {
                 self.show_focus(None);
                 self.set_field(Some(Field::FindSetting));
                 self.st.drafts.entry(Field::FindSetting).or_default().select_all();
@@ -1310,7 +1358,7 @@ impl App {
                 return;
             }
             VK_ESCAPE if self.st.editor.previewing() => return self.cancel_design(),
-            VK_Z if ctrl && self.st.field.is_none() && matches!(self.panel(), Some(What::Settings(_))) => return self.design(crate::editor::Command::Undo, self.st.monitor),
+            VK_Z if ctrl && self.st.field.is_none() && self.shown.panel.is_none() && self.settings_page().is_some() => return self.design(crate::editor::Command::Undo, self.st.monitor),
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::FindApp | Field::Search | Field::Filter | Field::Clips) => {
@@ -1323,7 +1371,9 @@ impl App {
                         self.forget_password();
                         self.dirty |= topic::VIEW;
                     }
-                    _ => self.close(true),
+                    _ if self.shown.panel.is_some() => self.close(true),
+                    _ if self.st.field.is_some() => self.set_field(None),
+                    _ => {}
                 }
                 return;
             }
@@ -1377,9 +1427,16 @@ impl App {
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
-        let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
+        let monitor = self.shown.panel.as_ref().map(|p| p.monitor).or_else(|| self.shown.settings.as_ref().map(|s| s.monitor)).unwrap_or(self.st.monitor);
+        let slot = if self.shown.panel.is_some() {
+            Slot::Pop
+        } else if self.shown.settings.is_some() {
+            Slot::Settings
+        } else {
+            Slot::Pop
+        };
         let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
-        At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
+        At { monitor, slot, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
@@ -1390,10 +1447,14 @@ impl App {
                 }
             }
         }
-        let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
-        let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
-        let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
-        Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?))
+        if let Some(p) = self.shown.menu.as_ref().or(self.shown.panel.as_ref()) {
+            let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
+            let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
+            return Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?));
+        }
+        let s = self.shown.settings.as_ref()?;
+        let n = self.screens.iter().position(|o| o.m.id == s.monitor)?;
+        self.screens[n].surface(Slot::Settings).map(|_| (n, Slot::Settings))
     }
     /// Move the focus along the reading order.
     fn step(&mut self, by: isize) {
@@ -1597,6 +1658,16 @@ impl App {
                 if self.st.switch.is_empty() {
                     self.windows();
                     self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
+                    let raw_fg = wins::foreground();
+                    let fg = wins::root_owner(raw_fg);
+                    let ours = self.screens.iter().any(|s| s.input == raw_fg || s.show == raw_fg || s.input == fg || s.show == fg);
+                    let current = if ours { self.st.active } else { fg };
+                    if let Some(i) = self.switch_all.iter().position(|&h| h == current) {
+                        if i > 0 {
+                            let h = self.switch_all.remove(i);
+                            self.switch_all.insert(0, h);
+                        }
+                    }
                     self.st.switch = self.switch_all.clone();
                     self.st.selected = 0;
                     self.st.drafts.remove(&Field::Filter);
@@ -1611,6 +1682,9 @@ impl App {
                 self.end_switch();
                 if let Some(h) = to {
                     wins::activate(h);
+                    self.st.active = h;
+                    self.dirty |= topic::APPS;
+                    self.after(Tick::Windows, 80);
                 }
             }
         }

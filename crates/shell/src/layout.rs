@@ -280,6 +280,12 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
+/// A freely moved panel of size `s` at `(x, y)`, kept inside the screen margins.
+pub fn clamped(ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
+    let max_x = (ctx.w - s.0 - MARGIN).max(MARGIN);
+    let max_y = (ctx.h - s.1 - MARGIN).max(MARGIN);
+    rect(x.clamp(MARGIN, max_x).round(), y.clamp(MARGIN, max_y).round(), s.0, s.1)
+}
 
 #[cfg(test)]
 mod tests {
@@ -643,5 +649,19 @@ mod tests {
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
         }
+    }
+    #[test]
+    fn clamped_panel_stays_inside_screen_margins() {
+        let (ctx, _) = screen(1366.0, 768.0);
+        let size = (880.0, 620.0);
+        let low = clamped(ctx, -200.0, -50.0, size);
+        assert_eq!((low.x, low.y, low.w, low.h), (MARGIN, MARGIN, size.0, size.1));
+        let high = clamped(ctx, 2000.0, 900.0, size);
+        assert_eq!((high.x, high.y), (ctx.w - size.0 - MARGIN, ctx.h - size.1 - MARGIN));
+        let mid = clamped(ctx, 120.4, 80.6, size);
+        assert_eq!((mid.x, mid.y), (120.0, 81.0));
+        let (small, _) = screen(600.0, 400.0);
+        let over = clamped(small, 50.0, 50.0, size);
+        assert_eq!((over.x, over.y), (MARGIN, MARGIN));
     }
 }

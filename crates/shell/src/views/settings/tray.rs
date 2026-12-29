@@ -57,6 +57,7 @@ pub(super) fn order(l: &mut List) {
             Clock => tr("Date and time"),
             Bell => tr("Notification bell"),
             Screenshot => tr("Screenshot"),
+            Settings => tr("Smooth Plus settings"),
             TaskManager => tr("Task Manager"),
             Desktop => tr("Show desktop"),
         };

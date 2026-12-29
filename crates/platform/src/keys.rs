@@ -338,17 +338,21 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         }
                     }
                     let v = m.step(k.vkCode as u16, down, &on);
-                    if let (Some(key), Some(p)) = (v.key, post.as_ref()) {
+                    if matches!(v.key, Some(Key::Switch(_))) {
                         // Before the shell gets to it, so the next key already goes to the switcher.
-                        if matches!(key, Key::Switch(_)) {
-                            SWITCHING.store(true, Relaxed);
-                        }
-                        p(key);
+                        SWITCHING.store(true, Relaxed);
                     }
                     v
                 });
                 if v.mask {
                     mask_key();
+                }
+                if let Some(key) = v.key {
+                    STATE.with_borrow(|(_, post)| {
+                        if let Some(p) = post.as_ref() {
+                            p(key);
+                        }
+                    });
                 }
                 if v.swallow {
                     return LRESULT(1);

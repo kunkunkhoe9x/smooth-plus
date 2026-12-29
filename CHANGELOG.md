@@ -1,5 +1,21 @@
 # Changes
 
+## 1.0.32 - Smooth Plus (Personal Build)
+
+### English
+
+- Fix Alt+Tab activation for Windows 11 File Explorer and windows behind partial overlays: harden `wins::activate`/`front` with visible/enabled popup checks, synchronous restore for responsive minimized windows, `AttachThreadInput` + `BringWindowToTop`, and `SwitchToThisWindow` fallback; send `mask_key()` before posting `Key::SwitchDone`; keep the current foreground window at index 0 of the switcher list
+- Add a clear **Smooth Plus settings** gear button to the taskbar system buttons (with migration for existing configs), a **Taskbar layout** shortcut in the Start footer, and a tooltip on Quick Settings' gear button
+- Allow dragging the Settings window anywhere on screen (including across monitors) via its non-interactive chrome/header, with a subtle top drag handle pill and zero-repaint `topic::MOVE` updates
+- Keep the Settings window open in its own persistent layer across Alt+Tab, focus loss, clicking outside, and `Esc` — closing only when clicking its `×` button
+
+### Vietnamese
+
+- Sửa lỗi Alt+Tab không mở được Folder Explorer trên Windows 11 hoặc các cửa sổ phía sau cửa sổ mở một phần: tăng cường `wins::activate`/`front` (kiểm tra popup hiển thị và khả dụng, khôi phục đồng bộ khi cửa sổ thu nhỏ, `AttachThreadInput` + `BringWindowToTop`, fallback `SwitchToThisWindow`), gửi `mask_key()` trước `Key::SwitchDone`, và đưa cửa sổ đang active về đầu danh sách Alt+Tab
+- Thêm nút **Cài đặt Smooth Plus** rõ ràng ngay trên thanh taskbar (tự bổ sung vào cấu hình cũ), thêm nút **Bố cục Taskbar** ở chân menu Start và thêm tooltip ở nút bánh răng trong Quick Settings
+- Cho phép dùng chuột kéo di chuyển cửa sổ Cài đặt tới mọi vị trí (kể cả qua màn hình khác) từ phần nền/thanh tiêu đề trống, có thanh nắm kéo nhẹ ở trên và cập nhật vị trí mượt không vẽ lại
+- Giữ cửa sổ Cài đặt luôn mở ở lớp riêng khi Alt+Tab, mất focus, bấm ra ngoài hoặc nhấn `Esc` — chỉ đóng khi nhấn nút `×`
+
 ## 1.0.31 - Smooth Plus (Personal Build)
 
 ### English

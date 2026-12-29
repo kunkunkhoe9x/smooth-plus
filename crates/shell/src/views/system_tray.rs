@@ -40,6 +40,7 @@ pub(super) fn status_avail(st: &State, item: StatusItem) -> bool {
         StatusItem::Clock => cfg.clock,
         StatusItem::Bell => cfg.bell,
         StatusItem::Screenshot => true,
+        StatusItem::Settings => true,
         StatusItem::TaskManager => true,
         StatusItem::Desktop => cfg.show_desktop,
     }
@@ -80,6 +81,7 @@ pub(super) fn status_cell(ui: &mut Ui, item: StatusItem, q: Rect) {
             (tr("Notifications"), if quiet { tr("Quiet").to_owned() } else { st.unread().to_string() }, Act::Toggle(clock_panel(item)), Menu::Clock)
         }
         StatusItem::Screenshot => (tr("Screenshot"), String::new(), Act::Screenshot, Menu::Bar),
+        StatusItem::Settings => (tr("Smooth Plus settings"), String::new(), Act::Open(What::Settings(Page::Bar)), Menu::Bar),
         StatusItem::TaskManager => (tr("Task Manager"), String::new(), Act::Url("taskmgr.exe".into()), Menu::Bar),
         StatusItem::Desktop => (tr("Show desktop"), String::new(), Act::Desktop, Menu::Bar),
     };
@@ -109,6 +111,7 @@ pub(super) fn status_cell(ui: &mut Ui, item: StatusItem, q: Rect) {
         StatusItem::Clock => ui.p.icon(g::CLOCK, q, 15.0, c.text),
         StatusItem::Bell => ui.p.icon(if st.quiet() { g::MOON } else { g::BELL }, q, 14.0, c.text),
         StatusItem::Screenshot => ui.p.icon(g::PICTURE, q, 15.0, c.text),
+        StatusItem::Settings => ui.p.icon(g::SETTINGS, q, 15.0, c.text),
         StatusItem::TaskManager => ui.p.icon(g::TASK_MANAGER, q, 15.0, c.text),
         StatusItem::Desktop => ui.p.icon(g::HOME, q, 15.0, c.text),
     }
@@ -218,7 +221,7 @@ fn clock(f: &mut Flow, st: &State, compact: bool) {
 
 pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
     let cfg = &st.cfg.tray;
-    let compact = ctx.w < 900.0;
+    let compact = ctx.w < 940.0;
     let small = ctx.w < 660.0;
     let cell = if compact { 25.0 } else { 30.0 };
     let quick = || Act::Toggle(What::Quick(Quick::Main));
@@ -349,6 +352,13 @@ pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
                 let (s, r) = button(ui, r, tr("Screenshot"), "", Act::Screenshot, Menu::Bar);
                 s.drag = Some(status_drag(StatusItem::Screenshot));
                 glyph(ui, r, g::PICTURE, 16.0, ui.c.text);
+            });
+        }
+        if item == StatusItem::Settings && !small {
+            f.add(cell, |ui, r| {
+                let (s, r) = button(ui, r, tr("Smooth Plus settings"), "", Act::Open(What::Settings(Page::Bar)), Menu::Bar);
+                s.drag = Some(status_drag(StatusItem::Settings));
+                glyph(ui, r, g::SETTINGS, 16.0, ui.c.text);
             });
         }
         if matches!(item, StatusItem::TaskManager | StatusItem::Desktop) {
