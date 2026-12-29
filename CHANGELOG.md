@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.31 - Smooth Plus (Personal Build)
+
+### English
+
+- Fork to `kunkunkhoe9x/smooth-plus` and point the built-in updater to this repository
+
+### Vietnamese
+
+- Fork sang `kunkunkhoe9x/smooth-plus` và chuyển trình cập nhật tích hợp sang kho mã nguồn này
+
 ## 1.0.30 - Smooth Plus by Zn1ght
 
 ### English
