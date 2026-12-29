@@ -879,3 +879,4 @@ leap month = tháng nhuận
 The update server does not answer = Máy chủ cập nhật không trả lời
 The update server is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = Máy chủ cập nhật được hỏi về phiên bản mới, trừ khi bạn tắt mục đó. Các phần còn lại chỉ chạy khi bạn bật: thời tiết (Open-Meteo), lịch ở các địa chỉ bạn thêm, đóng góp công khai từ GitHub. Tìm kiếm web mở trong trình duyệt của bạn.
 Asks the update server a few times a day; nothing is installed by itself = Hỏi máy chủ cập nhật vài lần mỗi ngày; không tự cài đặt gì
+Smooth Plus settings = Cài đặt Smooth Plus

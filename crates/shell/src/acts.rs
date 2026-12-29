@@ -78,6 +78,7 @@ impl App {
                 }
             }
             Act::Close => self.close(true),
+            Act::CloseSettings => self.close_settings(true),
 
             Act::App(id) | Act::NewWindow(id) if id.starts_with("folder:") => {
                 self.open_menu(What::Menu(Menu::Folder(id["folder:".len()..].into())), at.monitor, at.x, at.y);
@@ -458,11 +459,11 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => {
-                if matches!(self.panel(), Some(What::Settings(_))) {
+                if self.settings_page().is_some() {
                     self.set_field(None);
                 }
                 self.set(|c| f(c));
-                if matches!(self.panel(), Some(What::Settings(Page::Look))) {
+                if self.settings_page() == Some(Page::Look) {
                     self.st.color_fields();
                 }
             }

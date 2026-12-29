@@ -48,6 +48,7 @@ pub mod topic {
     pub const PLAYERS: u32 = 1 << 24;
     pub const KEYBOARD: u32 = 1 << 25;
     pub const SECONDS: u32 = 1 << 26;
+    pub const MOVE: u32 = 1 << 27;
     pub const ALL: u32 = u32::MAX;
 }
 

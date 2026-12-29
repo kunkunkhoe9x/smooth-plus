@@ -275,7 +275,7 @@ fn main(ui: &mut Ui, mut a: Rect, scrolled: bool) {
     if st.update.newer().is_some() || st.update.stage == Stage::Looking {
         ui.p.circle(ur.right() - 10.0, ur.y + 10.0, 2.8, c.accent);
     }
-    ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
+    ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))).tip = Some(tr("Smooth Plus settings").into());
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
     if !icons.is_empty() && !grid {
         ui.icon_button(foot.cut_right(36.0), g::PIN, tr("Pin icons"), Act::Open(What::Quick(Quick::Tray))).tip = Some(tr("Pin icons").into());

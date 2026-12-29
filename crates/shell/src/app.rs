@@ -2,7 +2,7 @@
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg};
-use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::overlay::{in_the_middle, Overlay, Panel, Scene, SettingsPanel, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::Answer;
@@ -503,7 +503,7 @@ impl App {
             _ => None,
         };
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = matches!(self.panel(), Some(What::Settings(Page::Widgets)))
+        let stats = self.settings_page() == Some(Page::Widgets)
             || widget.is_some_and(|i| measured(&i))
             || bar && self.screens.iter().any(|s| Island::ALL.iter().any(|i| measured(i) && self.st.shows_on(s.m.id, *i)));
         if stats && !self.waiting(Tick::Stats) {
@@ -629,7 +629,7 @@ impl App {
             Tick::Passing => {
                 if let Some(p) = self.passing.take() {
                     let ours = self.screens.iter().any(|s| s.input == p.holder);
-                    if ours && wins::foreground() == p.holder && self.shown.panel.is_none() && wins::exists(p.before) {
+                    if ours && wins::foreground() == p.holder && self.shown.panel.is_none() && self.shown.settings.is_none() && wins::exists(p.before) {
                         wins::activate(p.before);
                     }
                 }
@@ -762,7 +762,7 @@ impl App {
             }
             Tick::Display => self.rebuild(),
             Tick::Trim => {
-                if self.shown.panel.is_none() {
+                if self.shown.panel.is_none() && self.shown.settings.is_none() {
                     self.thin_out();
                     self.gfx.trim();
                     util::give_back();
@@ -1607,6 +1607,7 @@ impl App {
             }
             let s = &self.screens[n];
             let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| in_the_middle(&p.what));
+            let settings = self.shown.settings.as_ref().is_some_and(|s| s.monitor == id);
             let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // A screenshot preview can float above the pill while the other islands stay hidden.
@@ -1617,7 +1618,7 @@ impl App {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || settings || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || (self.st.home_in_row() || self.st.home_popup()) && self.news(full),
             });
             if s.side != side {
@@ -1735,6 +1736,35 @@ impl App {
     pub fn panel(&self) -> Option<&What> {
         self.shown.panel.as_ref().map(|p| &p.what)
     }
+    pub fn settings_page(&self) -> Option<Page> {
+        self.shown.settings.as_ref().map(|s| s.page)
+    }
+    /// Close the persistent Settings window. Only called by its own close button.
+    pub fn close_settings(&mut self, back: bool) {
+        if self.shown.settings.take().is_none() {
+            return;
+        }
+        self.shown.dragging_settings = false;
+        if matches!(self.grab, crate::input::Grab::Settings { .. } | crate::input::Grab::Row(..)) {
+            win::capture(None);
+            self.grab = crate::input::Grab::None;
+        }
+        self.st.arranging = None;
+        if self.shown.panel.is_none() {
+            self.set_field(None);
+            self.focus = None;
+        }
+        self.cancel_design();
+        self.st.drafts.remove(&Field::FindSetting);
+        self.st.editor.highlight = None;
+        self.dirty |= topic::VIEW;
+        self.later(Tick::Trim, 5000);
+        let mine = wins::foreground();
+        if back && self.shown.panel.is_none() && self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
+            wins::activate(self.before);
+            self.before = 0;
+        }
+    }
     /// The screen to open something on when nobody said which.
     pub fn here(&self) -> isize {
         let (x, y) = util::cursor();
@@ -1751,9 +1781,6 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
-        if !matches!(what, What::Settings(_)) && self.st.editor.previewing() {
-            self.cancel_design();
-        }
         if self.st.bar_search && !std::mem::take(&mut self.bar_search_open) {
             let prev = self.before;
             self.end_bar_search(false);
@@ -1763,6 +1790,46 @@ impl App {
         self.clear_tray_menu();
         self.close_menu();
         self.cancel(Tick::Unhover);
+        if let What::Settings(page) = what {
+            if self.shown.panel.is_some() {
+                let prev = self.before;
+                self.close(false);
+                if prev != 0 {
+                    self.before = prev;
+                }
+            }
+            let (target_monitor, pos) = match self.shown.settings.as_ref().filter(|s| self.screen(s.monitor).is_some()) {
+                Some(existing) => (existing.monitor, existing.pos),
+                None => (monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| self.here()), None),
+            };
+            let fresh = self.settings_page() != Some(page);
+            if self.shown.settings.is_some() {
+                self.st.drafts.remove(&Field::FindSetting);
+                self.st.editor.highlight = None;
+            }
+            self.shown.settings = Some(SettingsPanel { page, monitor: target_monitor, pos });
+            self.passing = None;
+            self.shown.tip = None;
+            self.st.monitor = target_monitor;
+            self.focus = None;
+            self.set_field(None);
+            if fresh {
+                self.prepare(&What::Settings(page));
+            }
+            self.dirty |= topic::VIEW;
+            if !self.run.hands_off {
+                if let Some(h) = self.screen(target_monitor).map(|s| s.input) {
+                    let front = wins::foreground();
+                    if front != h {
+                        if !self.screens.iter().any(|s| s.input == front) {
+                            self.before = front;
+                        }
+                        win::focus(h);
+                    }
+                }
+            }
+            return;
+        }
         // A screen that has just lost its bar cannot show anything.
         let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
@@ -1794,10 +1861,6 @@ impl App {
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
-        if matches!(self.panel(), Some(What::Settings(_))) {
-            self.st.drafts.remove(&Field::FindSetting);
-            self.st.editor.highlight = None;
-        }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
@@ -2071,9 +2134,6 @@ impl App {
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
         self.set_field(None);
-        self.cancel_design();
-        self.st.drafts.remove(&Field::FindSetting);
-        self.st.editor.highlight = None;
         self.forget_password();
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
@@ -2085,10 +2145,12 @@ impl App {
         self.dirty |= topic::VIEW;
         self.later(Tick::Trim, 5000);
         let mine = wins::foreground();
-        if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
-            wins::activate(self.before);
+        if self.shown.settings.is_none() {
+            if back && self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
+                wins::activate(self.before);
+            }
+            self.before = 0;
         }
-        self.before = 0;
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
@@ -2444,7 +2506,7 @@ impl App {
             return;
         }
         self.st.arranging = None;
-        let appearance = matches!(self.panel(), Some(What::Settings(Page::Look)));
+        let appearance = self.settings_page() == Some(Page::Look);
         let previewing = self.st.editor.previewing();
         self.st.editor.record(&was, &now, appearance);
         if !previewing && self.st.editor.previewing() && self.st.scheduled.is_some() {
@@ -2499,8 +2561,15 @@ impl App {
         let scale_changed = screens_changed && self.st.displays.iter().any(|m| was.context.screens.get(&m.key).and_then(|d| d.size) != now.context.screens.get(&m.key).and_then(|d| d.size));
         if scale_changed || was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
+            let settings = self.shown.settings.clone();
             self.start_over();
             // Stay in the settings while trying things out.
+            if let Some(s) = settings {
+                self.open(What::Settings(s.page), Some(s.monitor), None);
+                if let Some(cur) = self.shown.settings.as_mut() {
+                    cur.pos = s.pos;
+                }
+            }
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
             }

@@ -870,3 +870,4 @@ leap month = miesiąc przestępny
 The update server does not answer = Serwer aktualizacji nie odpowiada
 The update server is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser. = Serwer aktualizacji jest pytany o nowe wersje, chyba że to wyłączysz. Reszta tylko wtedy, gdy ją włączysz: pogoda (Open-Meteo), kalendarze pod dodanymi adresami, publiczne wkłady z GitHuba. Wyszukiwanie w sieci otwiera się w przeglądarce.
 Asks the update server a few times a day; nothing is installed by itself = Pyta serwer aktualizacji kilka razy dziennie; nic nie instaluje się samo
+Smooth Plus settings = Ustawienia Smooth Plus

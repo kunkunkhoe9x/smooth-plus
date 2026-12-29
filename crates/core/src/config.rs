@@ -56,7 +56,7 @@ choice!(
 choice!(Gauge { Auto, Text, Ring, Chart, Combined });
 choice!(Rate { Auto, Kilobytes, Megabits });
 choice!(DayLabel { System, Short, Weekday, Iso, None });
-choice!(StatusItem { Weather, Privacy, Keyboard, Language, Network, Volume, Battery, Clock, Bell, Screenshot, TaskManager, Desktop });
+choice!(StatusItem { Weather, Privacy, Keyboard, Language, Network, Volume, Battery, Clock, Bell, Screenshot, Settings, TaskManager, Desktop });
 impl StatusItem {
     pub fn key(self) -> &'static str {
         match self {
@@ -70,6 +70,7 @@ impl StatusItem {
             StatusItem::Clock => "clock",
             StatusItem::Bell => "bell",
             StatusItem::Screenshot => "screenshot",
+            StatusItem::Settings => "settings",
             StatusItem::TaskManager => "task-manager",
             StatusItem::Desktop => "desktop",
         }
@@ -1062,6 +1063,7 @@ impl Config {
         tray.utc_offset = tray.utc_offset.clamp(-12, 14);
         let had_task_manager = tray.buttons.contains(&StatusItem::TaskManager);
         let had_screenshot = tray.buttons.contains(&StatusItem::Screenshot);
+        let had_settings = tray.buttons.contains(&StatusItem::Settings);
         let mut buttons = vec![];
         for &button in tray.buttons.iter().chain(StatusItem::ALL) {
             if !buttons.contains(&button) {
@@ -1081,6 +1083,14 @@ impl Config {
                 if shot > task {
                     let shot = buttons.remove(shot);
                     buttons.insert(task, shot);
+                }
+            }
+        }
+        if !had_settings {
+            if let (Some(settings), Some(task)) = (buttons.iter().position(|b| *b == StatusItem::Settings), buttons.iter().position(|b| *b == StatusItem::TaskManager)) {
+                if settings > task {
+                    let settings = buttons.remove(settings);
+                    buttons.insert(task, settings);
                 }
             }
         }
@@ -1330,5 +1340,18 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn status_settings_button_is_migrated_before_task_manager() {
+        let c = Config::parse("[tray]\nbuttons = [\"clock\", \"screenshot\", \"task-manager\", \"desktop\"]\n");
+        let pos = |item| c.tray.buttons.iter().position(|b| *b == item).unwrap();
+        assert_eq!(pos(StatusItem::Settings) + 1, pos(StatusItem::TaskManager));
+        let round = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(round.tray.buttons, c.tray.buttons);
+        let mut custom = c;
+        custom.tray.buttons.retain(|b| *b != StatusItem::Settings);
+        custom.tray.buttons.push(StatusItem::Settings);
+        let saved = Config::parse(&toml::to_string_pretty(&custom).unwrap());
+        assert_eq!(saved.tray.buttons.last(), Some(&StatusItem::Settings));
     }
 }

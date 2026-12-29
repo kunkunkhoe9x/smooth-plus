@@ -48,6 +48,7 @@ fn page(p: Page) -> (char, &'static str) {
 pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
+    ui.p.fill(rect(a.cx() - 22.0, a.y + 6.0, 44.0, 4.0), 2.0, c.dim.alpha(0.35));
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
     let top = nav.cut_top(44.0).inset(0.0, 4.0);
     ui.field(top, Field::FindSetting, tr("Find settings"), Some(g::SEARCH), 13.0);
@@ -75,7 +76,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::CloseSettings);
     let e = &ui.st.editor;
     let mut action = |label: &str, kind, cmd: Command| {
         let width = ui.p.measure(label, 12.5, 600) + 26.0;

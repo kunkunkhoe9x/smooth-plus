@@ -147,6 +147,7 @@ pub fn draw(ui: &mut Ui) {
         (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
         (g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
         (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+        (g::APPS, tr("Taskbar layout"), Act::Open(What::Settings(Page::Bar))),
     ] {
         let b = foot.cut_right(40.0);
         ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());

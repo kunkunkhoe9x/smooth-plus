@@ -193,6 +193,7 @@ pub enum Act {
     Open(What),
     Toggle(What),
     Close,
+    CloseSettings,
     App(String),
     Windows(String),
     Launch(String),
