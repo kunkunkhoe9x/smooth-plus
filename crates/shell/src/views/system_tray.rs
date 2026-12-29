@@ -221,7 +221,7 @@ fn clock(f: &mut Flow, st: &State, compact: bool) {
 
 pub(super) fn bar(f: &mut Flow, st: &State, ctx: Ctx) {
     let cfg = &st.cfg.tray;
-    let compact = ctx.w < 900.0;
+    let compact = ctx.w < 940.0;
     let small = ctx.w < 660.0;
     let cell = if compact { 25.0 } else { 30.0 };
     let quick = || Act::Toggle(What::Quick(Quick::Main));
