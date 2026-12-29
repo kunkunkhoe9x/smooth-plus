@@ -195,7 +195,7 @@ pub struct App {
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
     /// Whose keyboard it was before a panel took it.
-    before: isize,
+    pub(crate) before: isize,
     /// The search results panel is being opened for the bar's search field.
     pub(crate) bar_search_open: bool,
     active: bool,
